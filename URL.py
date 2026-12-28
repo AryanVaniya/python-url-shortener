@@ -1,7 +1,7 @@
 import sqlite3
 import string
 import random
-from flask import Flask, request, redirect, jsonify
+from flask import Flask, request, redirect, jsonify, render_template
 
 app = Flask(__name__)
 DB_NAME = "urls.db"
@@ -23,11 +23,35 @@ def generate_short_code(length=6):
     chars = string.ascii_letters + string.digits
     return "".join(random.choices(chars, k=length))
 
-# 3. Endpoint to shorten a URL (Write)
+# 3. Frontend page
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+# 4. Endpoint to list all shortened URLs and click counts
+@app.route("/api/urls", methods=["GET"])
+def list_urls():
+    with sqlite3.connect(DB_NAME) as conn:
+        rows = conn.execute(
+            "SELECT short_code, long_url, clicks FROM urls ORDER BY id DESC"
+        ).fetchall()
+
+    urls = [
+        {
+            "short_code": row[0],
+            "short_url": f"{request.host_url}{row[0]}",
+            "long_url": row[1],
+            "clicks": row[2],
+        }
+        for row in rows
+    ]
+    return jsonify({"urls": urls}), 200
+
+# 5. Endpoint to shorten a URL (Write)
 @app.route("/shorten", methods=["POST"])
 def shorten_url():
-    data = request.get_json()
-    long_url = data.get("url")
+    data = request.get_json(silent=True) or {}
+    long_url = (data.get("url") or "").strip()
 
     if not long_url:
         return jsonify({"error": "Missing 'url' in request body"}), 400
@@ -48,7 +72,7 @@ def shorten_url():
     short_url = f"{request.host_url}{short_code}"
     return jsonify({"short_url": short_url, "short_code": short_code}), 201
 
-# 4. Endpoint to redirect to the original URL (Read)
+# 6. Endpoint to redirect to the original URL (Read)
 @app.route("/<short_code>")
 def redirect_to_url(short_code):
     with sqlite3.connect(DB_NAME) as conn:
